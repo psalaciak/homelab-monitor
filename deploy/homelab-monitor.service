@@ -1,0 +1,23 @@
+[Unit]
+Description=HomeLab Monitor API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=homelab-monitor
+Group=homelab-monitor
+WorkingDirectory=/opt/homelab-monitor
+Environment=HOMELAB_MONITOR_CONFIG=/etc/homelab-monitor/config.yaml
+ExecStart=/opt/homelab-monitor/.venv/bin/homelab-monitor
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/homelab-monitor
+
+[Install]
+WantedBy=multi-user.target
+

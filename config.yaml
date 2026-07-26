@@ -1,0 +1,20 @@
+server:
+  host: 0.0.0.0
+  port: 8080
+
+cache:
+  refresh_seconds: 30
+
+zfs:
+  ignore_pools:
+    - boot-pool
+
+pve:
+  enabled: false
+  # base_url: https://pve.example.lan:8006
+  # api_token_id: monitoring@pam!homelab-monitor
+  # api_token_secret: replace-with-a-proxmox-api-token-secret
+  verify_tls: true
+
+logging:
+  level: INFO
