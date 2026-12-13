@@ -43,8 +43,10 @@ def test_status_returns_aggregate_payload(client: TestClient) -> None:
     assert response.json()["collectors"] == {
         "zfs": {"status": "ok"},
         "pve": {"status": "disabled"},
+        "truenas": {"status": "disabled"},
     }
     assert response.json()["zfs"]["Tank"]["health"] == "ONLINE"
+    assert response.json()["truenas"]["status"] == "disabled"
     assert response.json()["generated_at"] is not None
 
 
@@ -56,6 +58,21 @@ def test_pools(client: TestClient) -> None:
 
 def test_pve_is_empty_until_enabled(client: TestClient) -> None:
     assert client.get("/api/v1/pve").json() == {"nodes": {}}
+
+
+def test_truenas_endpoint_is_controlled_when_disabled(client: TestClient) -> None:
+    response = client.get("/api/v1/truenas")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "disabled",
+        "pools": [],
+        "disks": [],
+        "scrubs": [],
+        "alerts": [],
+        "last_updated": None,
+        "error": None,
+    }
 
 
 def test_readiness(client: TestClient) -> None:

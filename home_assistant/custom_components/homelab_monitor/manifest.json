@@ -1,0 +1,10 @@
+{
+  "domain": "homelab_monitor",
+  "name": "HomeLab Monitor",
+  "version": "1.0.0",
+  "documentation": "https://github.com/psalaciak/homelab-monitor/blob/main/docs/home-assistant.md",
+  "dependencies": [],
+  "codeowners": [],
+  "config_flow": true,
+  "iot_class": "local_polling"
+}

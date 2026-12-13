@@ -1,0 +1,16 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HomeLab Monitor",
+        "description": "Select the REST sensor from the HomeLab Monitor package.",
+        "data": {
+          "source_entity": "Source sensor entity"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This source sensor is already configured."
+    }
+  }
+}

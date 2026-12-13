@@ -1,9 +1,9 @@
 # HomeLab Monitor integration for Home Assistant.
 #
-# Replace 192.168.1.10 with the address of the HomeLab Monitor host. If your
-# pool is not named Tank, replace Tank in the template sensors below.
-# To monitor a PVE node, replace pve1 in the optional PVE sensors at the
-# bottom of this file with its node name.
+# This package keeps one REST sensor for the aggregate snapshot and optional
+# PVE sensors. Install the custom integration in custom_components/homelab_monitor
+# and add it from Settings > Devices & services to get dynamically discovered
+# entities for every TrueNAS pool.
 #
 # Include this file from configuration.yaml with:
 #   homeassistant:
@@ -21,75 +21,13 @@ rest:
           {{ value_json.collectors.zfs.status | default('unknown', true) }}
         json_attributes:
           - generated_at
+          - collectors
           - zfs
           - pve
+          - truenas
 
 template:
   - sensor:
-      - name: HomeLab Monitor Tank Health
-        unique_id: homelab_monitor_tank_health
-        icon: mdi:harddisk
-        state: >-
-          {{ state_attr('sensor.homelab_monitor', 'zfs').get('Tank', {}).get('health', 'unknown')
-             if state_attr('sensor.homelab_monitor', 'zfs') else 'unknown' }}
-
-      - name: HomeLab Monitor Tank Used
-        unique_id: homelab_monitor_tank_used
-        device_class: data_size
-        state_class: measurement
-        unit_of_measurement: B
-        icon: mdi:database
-        availability: >-
-          {{ state_attr('sensor.homelab_monitor', 'zfs') and
-             'Tank' in state_attr('sensor.homelab_monitor', 'zfs') }}
-        state: >-
-          {{ state_attr('sensor.homelab_monitor', 'zfs').get('Tank', {}).get('used', 0)
-             if state_attr('sensor.homelab_monitor', 'zfs') else 0 }}
-
-      - name: HomeLab Monitor Tank Free
-        unique_id: homelab_monitor_tank_free
-        device_class: data_size
-        state_class: measurement
-        unit_of_measurement: B
-        icon: mdi:database-outline
-        availability: >-
-          {{ state_attr('sensor.homelab_monitor', 'zfs') and
-             'Tank' in state_attr('sensor.homelab_monitor', 'zfs') }}
-        state: >-
-          {{ state_attr('sensor.homelab_monitor', 'zfs').get('Tank', {}).get('free', 0)
-             if state_attr('sensor.homelab_monitor', 'zfs') else 0 }}
-
-      - name: HomeLab Monitor Tank Capacity
-        unique_id: homelab_monitor_tank_capacity
-        device_class: data_size
-        state_class: measurement
-        unit_of_measurement: "%"
-        icon: mdi:chart-donut
-        availability: >-
-          {{ state_attr('sensor.homelab_monitor', 'zfs') and
-             'Tank' in state_attr('sensor.homelab_monitor', 'zfs') }}
-        state: >-
-          {{ state_attr('sensor.homelab_monitor', 'zfs').get('Tank', {}).get('capacity', 0)
-             if state_attr('sensor.homelab_monitor', 'zfs') else 0 }}
-
-      - name: HomeLab Monitor Tank Scrub
-        unique_id: homelab_monitor_tank_scrub
-        icon: mdi:broom
-        state: >-
-          {{ state_attr('sensor.homelab_monitor', 'zfs').get('Tank', {}).get('scrub', {}).get('state', 'unknown')
-             if state_attr('sensor.homelab_monitor', 'zfs') else 'unknown' }}
-
-      - name: HomeLab Monitor Tank Scrub Errors
-        unique_id: homelab_monitor_tank_scrub_errors
-        state_class: measurement
-        icon: mdi:alert-circle-outline
-        availability: >-
-          {{ state_attr('sensor.homelab_monitor', 'zfs') and
-             state_attr('sensor.homelab_monitor', 'zfs').get('Tank', {}).get('scrub', {}).get('errors') is not none }}
-        state: >-
-          {{ state_attr('sensor.homelab_monitor', 'zfs').get('Tank', {}).get('scrub', {}).get('errors', 0)
-             if state_attr('sensor.homelab_monitor', 'zfs') else 0 }}
-
       # Optional PVE node metrics. Replace pve1 with your Proxmox node name.
       - name: HomeLab Monitor PVE1 CPU
         unique_id: homelab_monitor_pve1_cpu
@@ -114,3 +52,19 @@ template:
         state: >-
           {{ state_attr('sensor.homelab_monitor', 'pve').get('pve1', {}).get('memory_used', 0)
              if state_attr('sensor.homelab_monitor', 'pve') else 0 }}
+
+      - name: HomeLab Monitor PVE1 Highest Disk Temperature
+        unique_id: homelab_monitor_pve1_highest_disk_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        icon: mdi:thermometer
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {% set disks = pve.get('pve1', {}).get('disks', []) %}
+          {{ disks | map(attribute='temperature_celsius') | select('number') | list | count > 0 }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {% set disks = pve.get('pve1', {}).get('disks', []) %}
+          {% set temperatures = disks | map(attribute='temperature_celsius') | select('number') | list %}
+          {{ temperatures | max if temperatures else none }}

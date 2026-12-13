@@ -9,7 +9,7 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI
 
-from homelab_monitor.api import health, pools, pve, readiness, status
+from homelab_monitor.api import health, pools, pve, readiness, status, truenas
 from homelab_monitor.application import Application
 from homelab_monitor.cache import Cache
 from homelab_monitor.config import Settings, load_settings
@@ -34,6 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(status.router)
     api.include_router(pools.router)
     api.include_router(pve.router)
+    api.include_router(truenas.router)
     return api
 
 

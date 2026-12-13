@@ -3,7 +3,7 @@
 ## Before production use
 
 1. Review `/etc/homelab-monitor/config.yaml`; set the listener address, refresh interval and ignored ZFS pools.
-2. If PVE is enabled, use a dedicated read-only API token and keep `verify_tls: true` whenever possible.
+2. If PVE or TrueNAS is enabled, use a dedicated read-only credential and keep `verify_tls: true` whenever possible. See the [PVE](proxmox-ve.md) and [TrueNAS](truenas.md) guides.
 3. Allow TCP port 8080 only from trusted LAN clients such as Home Assistant. HomeLab Monitor does not yet include HTTP authentication.
 4. Check `curl http://localhost:8080/health` and `curl http://localhost:8080/ready` after deployment.
 5. Review logs with `journalctl -u homelab-monitor -f`.

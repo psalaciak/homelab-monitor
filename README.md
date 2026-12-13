@@ -11,6 +11,8 @@ HomeLab Monitor is a lightweight monitoring API for a homelab. It exposes one ve
 - `GET /api/v1/pools` and `GET /api/v1/pool/{name}` for individual ZFS pool data.
 - A ready-to-copy Home Assistant package that performs a single request to `/api/v1/status` per refresh cycle. See [the Home Assistant guide](docs/home-assistant.md).
 - Optional Proxmox VE API collector for node CPU, memory, load, uptime and status. See [the Proxmox VE guide](docs/proxmox-ve.md).
+- Optional TrueNAS SCALE 25.10 WebSocket JSON-RPC collector for ZFS pools, disk inventory, scrub schedules/history and active alerts. See [the TrueNAS guide](docs/truenas.md).
+- Home Assistant custom integration that dynamically creates and updates entities for every TrueNAS pool found in the API snapshot.
 - ZFS scrub state, last completion timestamp and error count, plus `/ready` for dependency-aware readiness checks.
 
 ## Documentation
@@ -18,6 +20,7 @@ HomeLab Monitor is a lightweight monitoring API for a homelab. It exposes one ve
 - [API reference](docs/api.md)
 - [Home Assistant](docs/home-assistant.md)
 - [Proxmox VE](docs/proxmox-ve.md)
+- [TrueNAS SCALE](docs/truenas.md)
 - [Operations and security](docs/operations.md)
 - [Changelog](CHANGELOG.md)
 - YAML configuration and a hardened systemd service definition.

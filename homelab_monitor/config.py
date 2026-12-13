@@ -39,6 +39,15 @@ class PveSettings:
 
 
 @dataclass(frozen=True)
+class TruenasSettings:
+    enabled: bool = False
+    base_url: str | None = None
+    api_key: str | None = None
+    verify_tls: bool = True
+    timeout_seconds: int = 15
+
+
+@dataclass(frozen=True)
 class LoggingSettings:
     level: str = "INFO"
 
@@ -49,6 +58,7 @@ class Settings:
     cache: CacheSettings = field(default_factory=CacheSettings)
     zfs: ZfsSettings = field(default_factory=ZfsSettings)
     pve: PveSettings = field(default_factory=PveSettings)
+    truenas: TruenasSettings = field(default_factory=TruenasSettings)
     logging: LoggingSettings = field(default_factory=LoggingSettings)
 
 
@@ -68,6 +78,7 @@ def load_settings(path: Path) -> Settings:
     cache = _mapping(raw, "cache")
     zfs = _mapping(raw, "zfs")
     pve = _mapping(raw, "pve")
+    truenas = _mapping(raw, "truenas")
     logging = _mapping(raw, "logging")
     port = _integer(server.get("port", 8080), "server.port", minimum=1, maximum=65535)
     refresh = _integer(cache.get("refresh_seconds", 30), "cache.refresh_seconds", minimum=1)
@@ -83,6 +94,21 @@ def load_settings(path: Path) -> Settings:
             "pve.base_url, pve.api_token_id and pve.api_token_secret are required when pve.enabled is true."
         )
 
+    truenas_enabled = _boolean(truenas.get("enabled", False), "truenas.enabled")
+    truenas_base_url = _optional_string(truenas.get("base_url"), "truenas.base_url")
+    raw_truenas_api_key = truenas.get("api_key")
+    truenas_api_key = (
+        None
+        if raw_truenas_api_key == ""
+        else _optional_string(raw_truenas_api_key, "truenas.api_key")
+    )
+    if truenas_enabled and not all((truenas_base_url, truenas_api_key)):
+        raise ConfigurationError(
+            "truenas.base_url and truenas.api_key are required when truenas.enabled is true."
+        )
+    if truenas_base_url is not None and not truenas_base_url.startswith(("ws://", "wss://")):
+        raise ConfigurationError("truenas.base_url must use ws:// or wss://.")
+
     return Settings(
         server=ServerSettings(host=_string(server.get("host", "0.0.0.0"), "server.host"), port=port),
         cache=CacheSettings(refresh_seconds=refresh),
@@ -93,6 +119,13 @@ def load_settings(path: Path) -> Settings:
             api_token_id=pve_token_id,
             api_token_secret=pve_token_secret,
             verify_tls=_boolean(pve.get("verify_tls", True), "pve.verify_tls"),
+        ),
+        truenas=TruenasSettings(
+            enabled=truenas_enabled,
+            base_url=truenas_base_url,
+            api_key=truenas_api_key,
+            verify_tls=_boolean(truenas.get("verify_tls", True), "truenas.verify_tls"),
+            timeout_seconds=_integer(truenas.get("timeout_seconds", 15), "truenas.timeout_seconds", minimum=1, maximum=120),
         ),
         logging=LoggingSettings(level=_string(logging.get("level", "INFO"), "logging.level").upper()),
     )

@@ -10,8 +10,9 @@ All endpoints return JSON. The API performs no monitoring commands while handlin
 | `GET /api/v1/pools` | Visible ZFS pool names | `200` |
 | `GET /api/v1/pool/{name}` | One ZFS pool including scrub details | `200`, or `404` when absent |
 | `GET /api/v1/pve` | Optional Proxmox VE node metrics | `200` |
+| `GET /api/v1/truenas` | Optional TrueNAS pools, disks, scrubs and active alerts | `200`, including a controlled `status: error` payload when unavailable |
 
-`/health` is deliberately a liveness probe: it remains successful when an optional source is unreachable. Use `/ready` for service orchestration and alerts that need to detect a failed ZFS or enabled PVE collector.
+`/health` is deliberately a liveness probe: it remains successful when an optional source is unreachable. Use `/ready` for service orchestration and alerts that need to detect a failed ZFS collector or an enabled PVE/TrueNAS collector.
 
 Interactive OpenAPI documentation is available at `/docs` when the service is running.
 

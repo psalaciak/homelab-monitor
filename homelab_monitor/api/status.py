@@ -14,6 +14,7 @@ class StatusResponse(BaseModel):
     collectors: dict[str, Any]
     zfs: dict[str, Any]
     pve: dict[str, Any]
+    truenas: dict[str, Any]
 
 
 @router.get("/status", response_model=StatusResponse)
@@ -25,4 +26,5 @@ async def status(request: Request) -> StatusResponse:
         collectors=data.get("collectors", {}),
         zfs=data.get("zfs", {}),
         pve=data.get("pve", {}),
+        truenas=data.get("truenas", {}),
     )

@@ -16,5 +16,12 @@ pve:
   # api_token_secret: replace-with-a-proxmox-api-token-secret
   verify_tls: true
 
+truenas:
+  enabled: false
+  base_url: wss://truenas.example.lan/api/current
+  api_key: ""
+  verify_tls: true
+  timeout_seconds: 15
+
 logging:
   level: INFO
