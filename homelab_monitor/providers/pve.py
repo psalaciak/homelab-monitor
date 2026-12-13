@@ -7,7 +7,7 @@ import json
 import ssl
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 
@@ -38,6 +38,21 @@ class PveApiProvider:
         data = payload.get("data")
         if not isinstance(data, dict):
             raise PveApiError(f"Proxmox response for node {node_name!r} did not contain status data.")
+        return data
+
+    async def node_disks(self, node_name: str) -> list[dict[str, Any]]:
+        payload = await self.get(f"/api2/json/nodes/{quote(node_name, safe='')}/disks/list")
+        data = payload.get("data")
+        if not isinstance(data, list):
+            raise PveApiError(f"Proxmox response for node {node_name!r} did not contain a disk list.")
+        return [disk for disk in data if isinstance(disk, dict)]
+
+    async def disk_smart(self, node_name: str, device: str) -> dict[str, Any]:
+        path = f"/api2/json/nodes/{quote(node_name, safe='')}/disks/smart?{urlencode({'disk': device})}"
+        payload = await self.get(path)
+        data = payload.get("data")
+        if not isinstance(data, dict):
+            raise PveApiError(f"Proxmox SMART response for {device!r} did not contain data.")
         return data
 
     def _get_sync(self, path: str) -> dict[str, Any]:
