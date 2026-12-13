@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -51,25 +52,50 @@ class PveCollector:
         return result
 
 
-_SMART_TEMPERATURE_PATTERNS = (
-    re.compile(r"(?:Current\s+Drive\s+)?Temperature\s*:\s*(-?\d+(?:\.\d+)?)\s*(?:C|Celsius)\b", re.I),
-    re.compile(
-        r"(?:194|190)\s+(?:Temperature_Celsius|Airflow_Temperature_Cel|Drive_Temperature)"
-        r"(?:\s+\S+){7}\s+(-?\d+)\b",
-        re.I,
-    ),
+_SMART_TEXT_TEMPERATURE = re.compile(
+    r"^\s*(?:Current\s+Drive\s+)?Temperature\s*:\s*(-?\d+(?:\.\d+)?)"
+    r"(?:\s*(?:C|Celsius))?\s*$",
+    re.I | re.M,
 )
 
 
-def _smart_temperature(smart: dict[str, Any]) -> float | None:
-    # Proxmox returns smartctl output as text for supported device types.
-    report = smart.get("text")
-    if not isinstance(report, str):
+def _temperature_value(value: Any) -> float | None:
+    if isinstance(value, bool):
         return None
-    for pattern in _SMART_TEMPERATURE_PATTERNS:
-        match = pattern.search(report)
+    if isinstance(value, str):
+        match = re.match(r"^\s*(-?\d+(?:\.\d+)?)", value)
+        if not match:
+            return None
+        value = match.group(1)
+    try:
+        temperature = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(temperature) or temperature <= 0:
+        return None
+    return temperature
+
+
+def _smart_temperature(smart: dict[str, Any]) -> float | None:
+    report = smart.get("text")
+    if isinstance(report, str):
+        match = _SMART_TEXT_TEMPERATURE.search(report)
         if match:
-            return _number(match.group(1), 0.0)
+            temperature = _temperature_value(match.group(1))
+            if temperature is not None:
+                return temperature
+
+    attributes = smart.get("attributes")
+    if isinstance(attributes, list):
+        for attribute in attributes:
+            if not isinstance(attribute, dict):
+                continue
+            attribute_id = str(attribute.get("id", "")).strip()
+            name = str(attribute.get("name", "")).strip().casefold()
+            if attribute_id == "194" or name == "temperature_celsius":
+                temperature = _temperature_value(attribute.get("raw"))
+                if temperature is not None:
+                    return temperature
     return None
 
 
