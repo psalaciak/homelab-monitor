@@ -68,3 +68,167 @@ template:
           {% set disks = pve.get('pve1', {}).get('disks', []) %}
           {% set temperatures = disks | map(attribute='temperature_celsius') | select('number') | list %}
           {{ temperatures | max if temperatures else none }}
+
+      - name: HomeLab Monitor PVE1 Memory Used Percent
+        unique_id: homelab_monitor_pve1_memory_used_percent
+        unit_of_measurement: "%"
+        state_class: measurement
+        icon: mdi:memory
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('memory_used_percent') is not none }}
+        state: >-
+          {{ (state_attr('sensor.homelab_monitor', 'pve') or {}).get('pve1', {}).get('memory_used_percent') }}
+
+      - name: HomeLab Monitor PVE1 CPU Package Temperature
+        unique_id: homelab_monitor_pve1_cpu_package_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        icon: mdi:thermometer
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {% set temperatures = pve.get('pve1', {}).get('cpu_temperatures_celsius', {}) %}
+          {{ temperatures.get('package_id_0') is not none }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('cpu_temperatures_celsius', {}).get('package_id_0') }}
+
+      - name: HomeLab Monitor PVE1 CPU Core 0 Temperature
+        unique_id: homelab_monitor_pve1_cpu_core_0_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        icon: mdi:thermometer
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('cpu_temperatures_celsius', {}).get('core_0') is not none }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('cpu_temperatures_celsius', {}).get('core_0') }}
+
+      - name: HomeLab Monitor PVE1 CPU Core 1 Temperature
+        unique_id: homelab_monitor_pve1_cpu_core_1_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        icon: mdi:thermometer
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('cpu_temperatures_celsius', {}).get('core_1') is not none }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('cpu_temperatures_celsius', {}).get('core_1') }}
+
+      - name: HomeLab Monitor PVE1 CPU Core 2 Temperature
+        unique_id: homelab_monitor_pve1_cpu_core_2_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        icon: mdi:thermometer
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('cpu_temperatures_celsius', {}).get('core_2') is not none }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('cpu_temperatures_celsius', {}).get('core_2') }}
+
+      - name: HomeLab Monitor PVE1 CPU Core 3 Temperature
+        unique_id: homelab_monitor_pve1_cpu_core_3_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        icon: mdi:thermometer
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('cpu_temperatures_celsius', {}).get('core_3') is not none }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('cpu_temperatures_celsius', {}).get('core_3') }}
+
+      - name: HomeLab Monitor PVE1 NIC0 RX Mbit
+        unique_id: homelab_monitor_pve1_nic0_rx_mbit
+        unit_of_measurement: Mbit/s
+        state_class: measurement
+        icon: mdi:download-network
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('network', {}).get('rx_mbit_per_second') is not none }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('network', {}).get('rx_mbit_per_second') }}
+
+      - name: HomeLab Monitor PVE1 NIC0 TX Mbit
+        unique_id: homelab_monitor_pve1_nic0_tx_mbit
+        unit_of_measurement: Mbit/s
+        state_class: measurement
+        icon: mdi:upload-network
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('network', {}).get('tx_mbit_per_second') is not none }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('network', {}).get('tx_mbit_per_second') }}
+
+      - name: HomeLab Monitor PVE1 NIC0 RX Bytes per Second
+        unique_id: homelab_monitor_pve1_nic0_rx_bytes_per_second
+        unit_of_measurement: B/s
+        state_class: measurement
+        icon: mdi:download-network
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('network', {}).get('rx_bytes_per_second') is not none }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('network', {}).get('rx_bytes_per_second') }}
+
+      - name: HomeLab Monitor PVE1 NIC0 TX Bytes per Second
+        unique_id: homelab_monitor_pve1_nic0_tx_bytes_per_second
+        unit_of_measurement: B/s
+        state_class: measurement
+        icon: mdi:upload-network
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('network', {}).get('tx_bytes_per_second') is not none }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {{ pve.get('pve1', {}).get('network', {}).get('tx_bytes_per_second') }}
+
+      - name: HomeLab Monitor PVE1 SMART CRC Errors
+        unique_id: homelab_monitor_pve1_smart_crc_errors
+        state_class: measurement
+        icon: mdi:counter
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {% set values = pve.get('pve1', {}).get('disks', []) | map(attribute='crc_errors') | select('number') | list %}
+          {{ values | count > 0 }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {% set values = pve.get('pve1', {}).get('disks', []) | map(attribute='crc_errors') | select('number') | list %}
+          {{ values | sum }}
+
+      - name: HomeLab Monitor PVE1 SMART Reallocated Sectors
+        unique_id: homelab_monitor_pve1_smart_reallocated_sectors
+        state_class: measurement
+        icon: mdi:counter
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {% set values = pve.get('pve1', {}).get('disks', []) | map(attribute='reallocated_sectors') | select('number') | list %}
+          {{ values | count > 0 }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {% set values = pve.get('pve1', {}).get('disks', []) | map(attribute='reallocated_sectors') | select('number') | list %}
+          {{ values | sum }}
+
+      - name: HomeLab Monitor PVE1 SMART Pending Sectors
+        unique_id: homelab_monitor_pve1_smart_pending_sectors
+        state_class: measurement
+        icon: mdi:counter
+        availability: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {% set values = pve.get('pve1', {}).get('disks', []) | map(attribute='pending_sectors') | select('number') | list %}
+          {{ values | count > 0 }}
+        state: >-
+          {% set pve = state_attr('sensor.homelab_monitor', 'pve') or {} %}
+          {% set values = pve.get('pve1', {}).get('disks', []) | map(attribute='pending_sectors') | select('number') | list %}
+          {{ values | sum }}

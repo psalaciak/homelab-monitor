@@ -1,6 +1,11 @@
 import pytest
 
-from homelab_monitor.collectors.pve import PveCollector, _smart_temperature
+from homelab_monitor.collectors.pve import (
+    PveCollector,
+    _cpu_temperatures,
+    _smart_counters,
+    _smart_temperature,
+)
 
 
 class FakePveProvider:
@@ -28,7 +33,17 @@ async def test_collects_core_node_metrics() -> None:
 
     assert nodes["pve1"]["cpu_percent"] == 12.5
     assert nodes["pve1"]["memory_total"] == 17179869184
+    assert nodes["pve1"]["memory_used_percent"] == 25.0
     assert nodes["pve1"]["load_average"]["one"] == 0.5
+
+
+def test_memory_percentage_handles_zero_or_missing_values() -> None:
+    from homelab_monitor.collectors.pve import _serialize_node
+
+    assert _serialize_node("pve1", {}, {"memory": {"used": 0, "total": 100}})["memory_used_percent"] == 0
+    assert _serialize_node("pve1", {}, {"memory": {"used": 100, "total": 0}})["memory_used_percent"] is None
+    assert _serialize_node("pve1", {}, {"memory": {"total": 100}})["memory_used_percent"] is None
+    assert _serialize_node("pve1", {}, {})["memory_used_percent"] is None
 
 
 def test_smart_temperature_reads_primary_nvme_temperature_from_text() -> None:
@@ -78,3 +93,188 @@ def test_smart_temperature_does_not_use_nvme_secondary_sensor_without_primary() 
     smart = {"type": "text", "text": "Temperature Sensor 2: 72 Celsius"}
 
     assert _smart_temperature(smart) is None
+
+
+def test_smart_counters_map_hdd_ids_and_read_raw_values() -> None:
+    smart = {
+        "attributes": [
+            {"id": 199, "name": "UDMA_CRC_Error_Count", "raw": "0"},
+            {"id": 5, "name": "Reallocated_Sector_Ct", "raw": "12 (0 0 0)"},
+            {"id": 197, "name": "Current_Pending_Sector", "raw": "3"},
+        ]
+    }
+
+    assert _smart_counters(smart) == {
+        "crc_errors": 0,
+        "reallocated_sectors": 12,
+        "pending_sectors": 3,
+    }
+
+
+def test_smart_counters_map_fanxiang_ssd_reallocated_event_count_by_name() -> None:
+    smart = {
+        "attributes": [
+            {"id": "196", "name": "Reallocated_Event_Count", "raw": 7},
+            {"id": "199", "name": "Other_Name", "raw": "0x10"},
+        ]
+    }
+
+    assert _smart_counters(smart) == {
+        "crc_errors": 16,
+        "reallocated_sectors": 7,
+        "pending_sectors": None,
+    }
+
+
+def test_smart_counters_recognize_attribute_names_without_known_ids() -> None:
+    smart = {
+        "attributes": [
+            {"id": "unknown", "name": "UDMA_CRC_Error_Count", "raw": "2"},
+            {"id": "unknown", "name": "Reallocated_Sector_Ct", "raw": "4"},
+            {"id": "unknown", "name": "Current_Pending_Sector", "raw": "6"},
+        ]
+    }
+
+    assert _smart_counters(smart) == {
+        "crc_errors": 2,
+        "reallocated_sectors": 4,
+        "pending_sectors": 6,
+    }
+
+
+def test_smart_counters_reject_missing_and_ambiguous_raw_values() -> None:
+    smart = {
+        "attributes": [
+            {"id": 199, "raw": "1 2 3"},
+            {"id": 5, "raw": None},
+        ]
+    }
+
+    assert _smart_counters(smart) == {
+        "crc_errors": None,
+        "reallocated_sectors": None,
+        "pending_sectors": None,
+    }
+
+
+def test_cpu_temperatures_read_only_coretemp_package_and_four_cores() -> None:
+    sensors = {
+        "acpitz-acpi-0": {"temp1": {"temp1_input": 27.0}},
+        "nvme-pci-0100": {"Composite": {"temp1_input": 72.0}},
+        "coretemp-isa-0000": {
+            "Package id 0": {"temp1_input": 45.0},
+            "Core 0": {"temp2_input": 40.0},
+            "Core 1": {"temp3_input": 41.0},
+            "Core 2": {"temp4_input": 42.0},
+            "Core 3": {"temp5_input": 43.0},
+            "Core 4": {"temp6_input": 44.0},
+        },
+    }
+
+    assert _cpu_temperatures(sensors) == {
+        "package_id_0": 45.0,
+        "core_0": 40.0,
+        "core_1": 41.0,
+        "core_2": 42.0,
+        "core_3": 43.0,
+    }
+
+
+@pytest.mark.parametrize("sensors", [None, {}, {"nvme-isa-0000": {"Composite": {"temp1_input": 50}}}])
+def test_cpu_temperatures_are_null_when_coretemp_is_unavailable(sensors) -> None:
+    assert _cpu_temperatures(sensors) == {
+        "package_id_0": None,
+        "core_0": None,
+        "core_1": None,
+        "core_2": None,
+        "core_3": None,
+    }
+
+
+class FakeHostMetricsProvider:
+    def __init__(self, counters, boot_ids=None):
+        self.counters = iter(counters)
+        self.boot_ids = iter(boot_ids or ("boot-1",) * 10)
+
+    async def sensors_json(self):
+        return {"coretemp-isa-0000": {"Package id 0": {"temp1_input": 50.0}}}
+
+    async def network_counters(self, interface="nic0"):
+        assert interface == "nic0"
+        return next(self.counters)
+
+    async def boot_id(self):
+        return next(self.boot_ids)
+
+    def local_node_name(self):
+        return "pve1"
+
+
+def test_network_first_sample_has_null_speeds(monkeypatch) -> None:
+    times = iter((10.0,))
+    monkeypatch.setattr(PveCollector, "_now", staticmethod(lambda: next(times)))
+    collector = PveCollector(FakePveProvider(), FakeHostMetricsProvider([(1000, 2000)]))
+
+    node = run_collect(collector)["pve1"]
+
+    assert node["network"] == {
+        "interface": "nic0",
+        "rx_bytes": 1000,
+        "tx_bytes": 2000,
+        "rx_bytes_per_second": None,
+        "tx_bytes_per_second": None,
+        "rx_mbit_per_second": None,
+        "tx_mbit_per_second": None,
+    }
+
+
+def test_network_speeds_use_actual_elapsed_time(monkeypatch) -> None:
+    times = iter((10.0, 12.0))
+    monkeypatch.setattr(PveCollector, "_now", staticmethod(lambda: next(times)))
+    collector = PveCollector(FakePveProvider(), FakeHostMetricsProvider([(1000, 2000), (2000, 4000)]))
+
+    run_collect(collector)
+    network = run_collect(collector)["pve1"]["network"]
+
+    assert network["rx_bytes_per_second"] == 500.0
+    assert network["tx_bytes_per_second"] == 1000.0
+    assert network["rx_mbit_per_second"] == 0.004
+    assert network["tx_mbit_per_second"] == 0.008
+
+
+def test_network_counter_reset_rebaselines_without_negative_speeds(monkeypatch) -> None:
+    times = iter((10.0, 12.0, 14.0))
+    monkeypatch.setattr(PveCollector, "_now", staticmethod(lambda: next(times)))
+    collector = PveCollector(
+        FakePveProvider(), FakeHostMetricsProvider([(1000, 2000), (10, 20), (110, 220)])
+    )
+
+    run_collect(collector)
+    reset_sample = run_collect(collector)["pve1"]["network"]
+    after_reset = run_collect(collector)["pve1"]["network"]
+
+    assert reset_sample["rx_bytes_per_second"] is None
+    assert reset_sample["tx_bytes_per_second"] is None
+    assert after_reset["rx_bytes_per_second"] == 50.0
+    assert after_reset["tx_bytes_per_second"] == 100.0
+
+
+def test_network_host_restart_resets_rates_even_if_counters_increased(monkeypatch) -> None:
+    times = iter((10.0, 12.0))
+    monkeypatch.setattr(PveCollector, "_now", staticmethod(lambda: next(times)))
+    host = FakeHostMetricsProvider(
+        [(1000, 2000), (1500, 2500)], boot_ids=("boot-1", "boot-2")
+    )
+    collector = PveCollector(FakePveProvider(), host)
+
+    run_collect(collector)
+    network = run_collect(collector)["pve1"]["network"]
+
+    assert network["rx_bytes_per_second"] is None
+    assert network["tx_bytes_per_second"] is None
+
+
+def run_collect(collector):
+    import asyncio
+
+    return asyncio.run(collector.collect())

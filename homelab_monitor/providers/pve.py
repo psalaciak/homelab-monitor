@@ -5,6 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import ssl
+import socket
+import subprocess
+from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -67,3 +70,52 @@ class PveApiProvider:
         if not isinstance(payload, dict):
             raise PveApiError(f"Proxmox API request to {path} returned an invalid JSON document.")
         return payload
+
+
+class PveHostMetricsProvider:
+    """Best-effort local host readings used to supplement the PVE API."""
+
+    async def sensors_json(self) -> dict[str, Any] | None:
+        return await asyncio.to_thread(self._sensors_json_sync)
+
+    async def network_counters(self, interface: str = "nic0") -> tuple[int | None, int | None]:
+        return await asyncio.to_thread(self._network_counters_sync, interface)
+
+    async def boot_id(self) -> str | None:
+        return await asyncio.to_thread(self._boot_id_sync)
+
+    @staticmethod
+    def local_node_name() -> str:
+        return socket.gethostname().split(".", 1)[0]
+
+    @staticmethod
+    def _sensors_json_sync() -> dict[str, Any] | None:
+        try:
+            result = subprocess.run(
+                ["sensors", "-j"], capture_output=True, check=True, text=True, timeout=5
+            )
+            payload = json.loads(result.stdout)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+        return payload if isinstance(payload, dict) else None
+
+    @staticmethod
+    def _network_counters_sync(interface: str) -> tuple[int | None, int | None]:
+        root = Path("/sys/class/net") / interface / "statistics"
+        return _read_counter(root / "rx_bytes"), _read_counter(root / "tx_bytes")
+
+    @staticmethod
+    def _boot_id_sync() -> str | None:
+        try:
+            value = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+        except (OSError, UnicodeError):
+            return None
+        return value or None
+
+
+def _read_counter(path: Path) -> int | None:
+    try:
+        value = int(path.read_text(encoding="ascii").strip())
+    except (OSError, UnicodeError, ValueError):
+        return None
+    return value if value >= 0 else None
