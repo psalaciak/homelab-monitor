@@ -18,9 +18,9 @@ class PoolMetric:
 POOL_METRICS = (
     PoolMetric("status", "Status", ("status",)),
     PoolMetric("health", "Health", ("health",)),
-    PoolMetric("size", "Capacity", ("size",), "B", "data_size", "measurement"),
-    PoolMetric("used", "Used", ("used",), "B", "data_size", "measurement"),
-    PoolMetric("free", "Free", ("free",), "B", "data_size", "measurement"),
+    PoolMetric("size", "Capacity", ("size",), "GiB", "data_size", "measurement"),
+    PoolMetric("used", "Used", ("used",), "GiB", "data_size", "measurement"),
+    PoolMetric("free", "Free", ("free",), "GiB", "data_size", "measurement"),
     PoolMetric("used_percent", "Used", ("used_percent",), "%", None, "measurement"),
     PoolMetric("read_errors", "Read errors", ("errors", "read"), None, None, "measurement"),
     PoolMetric("write_errors", "Write errors", ("errors", "write"), None, None, "measurement"),

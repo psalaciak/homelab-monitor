@@ -7,7 +7,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import nested_value
+from .coordinator import metric_value
 from .entity_descriptions import discover_pool_metrics
 
 
@@ -61,7 +61,7 @@ class PoolSensor(CoordinatorEntity, SensorEntity):
     @property
     def native_value(self):
         pool = self.coordinator.data.get("pools", {}).get(self._pool_name)
-        return nested_value(pool, self._metric.value_path) if pool else None
+        return metric_value(pool, self._metric) if pool else None
 
     @property
     def extra_state_attributes(self):
