@@ -15,6 +15,7 @@ pve:
   # api_token_id: monitoring@pam!homelab-monitor
   # api_token_secret: replace-with-a-proxmox-api-token-secret
   verify_tls: true
+  # host_metrics_file: /mnt/pve-host/metrics.json
 
 truenas:
   enabled: false

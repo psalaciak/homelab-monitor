@@ -5,17 +5,28 @@ from __future__ import annotations
 import math
 import re
 import time
+from datetime import UTC, datetime
 from typing import Any
 
-from homelab_monitor.providers.pve import PveApiProvider, PveHostMetricsProvider
+from homelab_monitor.providers.pve import (
+    PveApiProvider,
+    PveHostMetricsFileProvider,
+    PveHostMetricsProvider,
+)
+
+HOST_METRICS_MAX_AGE_SECONDS = 90
 
 
 class PveCollector:
     def __init__(
-        self, provider: PveApiProvider, host_metrics: PveHostMetricsProvider | None = None
+        self,
+        provider: PveApiProvider,
+        host_metrics: PveHostMetricsProvider | None = None,
+        host_metrics_file: PveHostMetricsFileProvider | None = None,
     ) -> None:
         self._provider = provider
         self._host_metrics = host_metrics
+        self._host_metrics_file = host_metrics_file
         self._previous_network: tuple[int | None, int | None, float, str | None] | None = None
 
     async def collect(self) -> dict[str, dict[str, Any]]:
@@ -24,7 +35,9 @@ class PveCollector:
         host_temperatures: dict[str, float | None] | None = None
         network: dict[str, Any] | None = None
         local_node = None
-        if self._host_metrics is not None:
+        if self._host_metrics_file is not None:
+            host_temperatures, network = await self._read_host_metrics_file()
+        elif self._host_metrics is not None:
             try:
                 host_temperatures = _cpu_temperatures(await self._host_metrics.sensors_json())
             except Exception:
@@ -43,7 +56,8 @@ class PveCollector:
             except Exception:
                 pass
 
-        target_node = _host_node_name(nodes, local_node) if self._host_metrics is not None else None
+        has_local_metrics = self._host_metrics is not None or self._host_metrics_file is not None
+        target_node = _host_node_name(nodes, local_node) if has_local_metrics else None
         for node in nodes:
             name = node.get("node")
             if not isinstance(name, str) or not name:
@@ -61,13 +75,44 @@ class PveCollector:
     def _now() -> float:
         return time.monotonic()
 
+    @staticmethod
+    def _utc_now() -> datetime:
+        return datetime.now(UTC)
+
+    async def _read_host_metrics_file(
+        self,
+    ) -> tuple[dict[str, float | None], dict[str, Any]]:
+        try:
+            payload = await self._host_metrics_file.read()
+        except Exception:
+            payload = None
+        sample = _parse_host_metrics_file(payload, now=self._utc_now())
+        if sample is None:
+            self._previous_network = None
+            return _empty_cpu_temperatures(), self._network_metrics(
+                (None, None), self._now(), None, valid=False
+            )
+
+        network = self._network_metrics(
+            (sample["rx_bytes"], sample["tx_bytes"]),
+            sample["timestamp"],
+            None,
+            valid=sample["fresh"],
+        )
+        return sample["cpu_temperatures"], network
+
     def _network_metrics(
-        self, counters: tuple[int | None, int | None], measured_at: float, boot_id: str | None
+        self,
+        counters: tuple[int | None, int | None],
+        measured_at: float,
+        boot_id: str | None,
+        *,
+        valid: bool = True,
     ) -> dict[str, Any]:
         rx_bytes, tx_bytes = counters
         rx_rate = tx_rate = None
         previous = self._previous_network
-        same_boot = previous is not None and (
+        same_boot = valid and previous is not None and (
             boot_id is None or previous[3] is None or boot_id == previous[3]
         )
         if previous is not None and same_boot and measured_at > previous[2]:
@@ -76,7 +121,10 @@ class PveCollector:
                 rx_rate = (rx_bytes - previous[0]) / elapsed
             if tx_bytes is not None and previous[1] is not None and tx_bytes >= previous[1]:
                 tx_rate = (tx_bytes - previous[1]) / elapsed
-        self._previous_network = (rx_bytes, tx_bytes, measured_at, boot_id)
+        if not valid:
+            self._previous_network = None
+        elif previous is None or measured_at > previous[2]:
+            self._previous_network = (rx_bytes, tx_bytes, measured_at, boot_id)
         return {
             "interface": "nic0",
             "rx_bytes": rx_bytes,
@@ -246,6 +294,67 @@ def _cpu_temperatures(sensors: Any) -> dict[str, float | None]:
                     if result[key] is not None:
                         break
     return result
+
+
+def _empty_cpu_temperatures() -> dict[str, float | None]:
+    return {
+        "package_id_0": None,
+        "core_0": None,
+        "core_1": None,
+        "core_2": None,
+        "core_3": None,
+    }
+
+
+def _parse_host_metrics_file(
+    payload: Any, *, now: datetime | None = None
+) -> dict[str, Any] | None:
+    if not isinstance(payload, dict) or not isinstance(payload.get("timestamp"), str):
+        return None
+    timestamp_text = payload["timestamp"].strip()
+    if timestamp_text.endswith("Z"):
+        timestamp_text = f"{timestamp_text[:-1]}+00:00"
+    try:
+        timestamp = datetime.fromisoformat(timestamp_text)
+    except ValueError:
+        return None
+    if timestamp.tzinfo is None:
+        return None
+    current_time = now or datetime.now(UTC)
+    if current_time.tzinfo is None:
+        current_time = current_time.replace(tzinfo=UTC)
+    age = (current_time - timestamp).total_seconds()
+    fresh = -5 <= age <= HOST_METRICS_MAX_AGE_SECONDS
+
+    temperatures = payload.get("cpu_temperatures_celsius")
+    temperatures = temperatures if isinstance(temperatures, dict) else {}
+    cpu_temperatures = {
+        "package_id_0": _finite_number(temperatures.get("package")),
+        "core_0": _finite_number(temperatures.get("core_0")),
+        "core_1": _finite_number(temperatures.get("core_1")),
+        "core_2": _finite_number(temperatures.get("core_2")),
+        "core_3": _finite_number(temperatures.get("core_3")),
+    }
+    network = payload.get("network")
+    if not isinstance(network, dict) or network.get("interface") != "nic0":
+        network = {}
+    return {
+        "timestamp": timestamp.timestamp(),
+        "fresh": fresh,
+        "cpu_temperatures": cpu_temperatures,
+        "rx_bytes": _nonnegative_counter(network.get("rx_bytes")),
+        "tx_bytes": _nonnegative_counter(network.get("tx_bytes")),
+    }
+
+
+def _nonnegative_counter(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, str) and value.isdecimal():
+        return int(value)
+    return None
 
 
 def _host_node_name(nodes: list[dict[str, Any]], local_node: str | None) -> str | None:

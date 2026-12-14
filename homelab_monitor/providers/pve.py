@@ -119,3 +119,20 @@ def _read_counter(path: Path) -> int | None:
     except (OSError, UnicodeError, ValueError):
         return None
     return value if value >= 0 else None
+
+
+class PveHostMetricsFileProvider:
+    """Read a host-generated metrics snapshot shared with the LXC."""
+
+    def __init__(self, path: str | Path) -> None:
+        self._path = Path(path)
+
+    async def read(self) -> dict[str, Any] | None:
+        return await asyncio.to_thread(self._read_sync)
+
+    def _read_sync(self) -> dict[str, Any] | None:
+        try:
+            payload = json.loads(self._path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return None
+        return payload if isinstance(payload, dict) else None

@@ -36,6 +36,7 @@ class PveSettings:
     api_token_id: str | None = None
     api_token_secret: str | None = None
     verify_tls: bool = True
+    host_metrics_file: str | None = None
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,7 @@ def load_settings(path: Path) -> Settings:
     pve_base_url = _optional_string(pve.get("base_url"), "pve.base_url")
     pve_token_id = _optional_string(pve.get("api_token_id"), "pve.api_token_id")
     pve_token_secret = _optional_string(pve.get("api_token_secret"), "pve.api_token_secret")
+    pve_host_metrics_file = _optional_string(pve.get("host_metrics_file"), "pve.host_metrics_file")
     if pve_enabled and not all((pve_base_url, pve_token_id, pve_token_secret)):
         raise ConfigurationError(
             "pve.base_url, pve.api_token_id and pve.api_token_secret are required when pve.enabled is true."
@@ -119,6 +121,7 @@ def load_settings(path: Path) -> Settings:
             api_token_id=pve_token_id,
             api_token_secret=pve_token_secret,
             verify_tls=_boolean(pve.get("verify_tls", True), "pve.verify_tls"),
+            host_metrics_file=pve_host_metrics_file,
         ),
         truenas=TruenasSettings(
             enabled=truenas_enabled,

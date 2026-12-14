@@ -23,7 +23,7 @@ All endpoints return JSON. The API performs no monitoring commands while handlin
 - `cpu_temperatures_celsius`: `package_id_0`, `core_0`, `core_1`, `core_2`, and `core_3`. Only the `coretemp` chip is used; unavailable readings are `null`.
 - `network`: byte counters and rates for `nic0`: `rx_bytes`, `tx_bytes`, `rx_bytes_per_second`, `tx_bytes_per_second`, `rx_mbit_per_second`, and `tx_mbit_per_second`. Rate values are `null` on the first sample and when counters reset.
 
-Host CPU temperatures and network counters are best-effort local reads. They are attached to the sole returned PVE node, or to the node whose name matches the local hostname in a multi-node result. If no host/node match is available, these host-local fields are omitted from the other nodes.
+Host CPU temperatures and network counters are read from `pve.host_metrics_file` when configured; otherwise the legacy best-effort local reader is used. A configured file must contain an ISO 8601 timestamp and the documented CPU/network objects. Files older than 90 seconds leave network rates `null` and reset the rate baseline. File read/JSON errors also leave host metrics unavailable without failing the PVE collector. These readings are attached to the sole returned PVE node; with the local-reader fallback, a multi-node result also supports a node matching the local hostname. Unmatched nodes are not assigned local host readings.
 
 Interactive OpenAPI documentation is available at `/docs` when the service is running.
 

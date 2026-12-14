@@ -1,11 +1,16 @@
+import json
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from homelab_monitor.collectors.pve import (
     PveCollector,
     _cpu_temperatures,
+    _parse_host_metrics_file,
     _smart_counters,
     _smart_temperature,
 )
+from homelab_monitor.providers.pve import PveHostMetricsFileProvider
 
 
 class FakePveProvider:
@@ -272,6 +277,150 @@ def test_network_host_restart_resets_rates_even_if_counters_increased(monkeypatc
 
     assert network["rx_bytes_per_second"] is None
     assert network["tx_bytes_per_second"] is None
+
+
+def test_host_metrics_file_provider_and_collector_read_host_snapshot(tmp_path, monkeypatch) -> None:
+    now = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+    path = tmp_path / "metrics.json"
+    write_host_metrics(path, now, rx_bytes=1000, tx_bytes=2000)
+    monkeypatch.setattr(PveCollector, "_utc_now", staticmethod(lambda: now))
+    local_provider = LocalMetricsMustNotBeRead()
+    collector = PveCollector(
+        FakePveProvider(),
+        host_metrics=local_provider,
+        host_metrics_file=PveHostMetricsFileProvider(path),
+    )
+
+    node = run_collect(collector)["pve1"]
+
+    assert node["cpu_temperatures_celsius"] == {
+        "package_id_0": 50.0,
+        "core_0": 38.0,
+        "core_1": 40.0,
+        "core_2": 40.0,
+        "core_3": 47.0,
+    }
+    assert node["network"]["interface"] == "nic0"
+    assert node["network"]["rx_bytes"] == 1000
+    assert node["network"]["tx_bytes"] == 2000
+    assert node["network"]["rx_bytes_per_second"] is None
+    assert node["network"]["tx_mbit_per_second"] is None
+    assert local_provider.calls == 0
+
+
+def test_host_metrics_file_network_rates_use_sample_timestamp_delta(tmp_path, monkeypatch) -> None:
+    first = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+    now_values = iter((first, first + timedelta(seconds=10)))
+    path = tmp_path / "metrics.json"
+    write_host_metrics(path, first, rx_bytes=1000, tx_bytes=2000)
+    monkeypatch.setattr(PveCollector, "_utc_now", staticmethod(lambda: next(now_values)))
+    collector = PveCollector(
+        FakePveProvider(), host_metrics_file=PveHostMetricsFileProvider(path)
+    )
+
+    run_collect(collector)
+    write_host_metrics(path, first + timedelta(seconds=10), rx_bytes=2000, tx_bytes=4000)
+    network = run_collect(collector)["pve1"]["network"]
+
+    assert network["rx_bytes_per_second"] == 100.0
+    assert network["tx_bytes_per_second"] == 200.0
+    assert network["rx_mbit_per_second"] == 0.0008
+    assert network["tx_mbit_per_second"] == 0.0016
+
+
+@pytest.mark.parametrize("contents", [None, "{invalid json"])
+@pytest.mark.asyncio
+async def test_missing_or_invalid_host_metrics_file_does_not_fail_pve_collection(
+    tmp_path, contents
+) -> None:
+    path = tmp_path / "metrics.json"
+    if contents is not None:
+        path.write_text(contents, encoding="utf-8")
+    collector = PveCollector(
+        FakePveProvider(), host_metrics_file=PveHostMetricsFileProvider(path)
+    )
+
+    node = await collector.collect()
+    pve_node = node["pve1"]
+
+    assert pve_node["cpu_percent"] == 12.5
+    assert pve_node["cpu_temperatures_celsius"] == {
+        "package_id_0": None,
+        "core_0": None,
+        "core_1": None,
+        "core_2": None,
+        "core_3": None,
+    }
+    assert pve_node["network"]["rx_bytes_per_second"] is None
+    assert pve_node["network"]["tx_bytes_per_second"] is None
+
+
+def test_stale_host_metrics_file_resets_network_baseline(tmp_path, monkeypatch) -> None:
+    now = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+    path = tmp_path / "metrics.json"
+    write_host_metrics(path, now, rx_bytes=1000, tx_bytes=2000)
+    monkeypatch.setattr(PveCollector, "_utc_now", staticmethod(lambda: now))
+    collector = PveCollector(
+        FakePveProvider(), host_metrics_file=PveHostMetricsFileProvider(path)
+    )
+
+    run_collect(collector)
+    write_host_metrics(path, now - timedelta(seconds=120), rx_bytes=9000, tx_bytes=10000)
+    stale_network = run_collect(collector)["pve1"]["network"]
+
+    assert stale_network["rx_bytes"] == 9000
+    assert stale_network["rx_bytes_per_second"] is None
+    assert stale_network["tx_bytes_per_second"] is None
+    assert _parse_host_metrics_file(
+        json.loads(path.read_text(encoding="utf-8")), now=now
+    )["fresh"] is False
+
+
+def test_host_metrics_file_rejects_timestamp_without_timezone() -> None:
+    payload = {
+        "timestamp": "2026-12-14T12:00:00",
+        "cpu_temperatures_celsius": {"package": 50},
+    }
+
+    assert _parse_host_metrics_file(
+        payload, now=datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+    ) is None
+
+
+def write_host_metrics(path, timestamp, *, rx_bytes, tx_bytes) -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "timestamp": timestamp.isoformat(),
+                "cpu_temperatures_celsius": {
+                    "package": 50.0,
+                    "core_0": 38.0,
+                    "core_1": 40.0,
+                    "core_2": 40.0,
+                    "core_3": 47.0,
+                },
+                "network": {
+                    "interface": "nic0",
+                    "rx_bytes": rx_bytes,
+                    "tx_bytes": tx_bytes,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+class LocalMetricsMustNotBeRead:
+    def __init__(self):
+        self.calls = 0
+
+    async def sensors_json(self):
+        self.calls += 1
+        raise AssertionError("local sensors must not be used when file input is configured")
+
+    async def network_counters(self, interface="nic0"):
+        self.calls += 1
+        raise AssertionError("local sysfs must not be used when file input is configured")
 
 
 def run_collect(collector):

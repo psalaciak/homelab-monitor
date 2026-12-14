@@ -14,7 +14,11 @@ from homelab_monitor.collectors.truenas import TruenasCollector
 from homelab_monitor.collectors.zfs import ZfsCollector
 from homelab_monitor.config import PveSettings, Settings, TruenasSettings
 from homelab_monitor.providers.linux import LinuxCommandProvider
-from homelab_monitor.providers.pve import PveApiProvider, PveHostMetricsProvider
+from homelab_monitor.providers.pve import (
+    PveApiProvider,
+    PveHostMetricsFileProvider,
+    PveHostMetricsProvider,
+)
 from homelab_monitor.providers.truenas import TruenasProvider
 
 
@@ -130,6 +134,17 @@ def _build_pve_collector(settings: PveSettings) -> PveCollector | None:
     if not settings.enabled:
         return None
     assert settings.base_url and settings.api_token_id and settings.api_token_secret
+    host_metrics_file = settings.host_metrics_file
+    if host_metrics_file:
+        return PveCollector(
+            PveApiProvider(
+                settings.base_url,
+                settings.api_token_id,
+                settings.api_token_secret,
+                settings.verify_tls,
+            ),
+            host_metrics_file=PveHostMetricsFileProvider(host_metrics_file),
+        )
     return PveCollector(
         PveApiProvider(settings.base_url, settings.api_token_id, settings.api_token_secret, settings.verify_tls),
         PveHostMetricsProvider(),

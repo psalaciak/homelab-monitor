@@ -14,6 +14,16 @@ def test_load_settings_reads_values(tmp_path: Path) -> None:
     assert settings.server.port == 9080
     assert settings.zfs.ignore_pools == ("boot-pool",)
     assert settings.truenas.enabled is False
+    assert settings.pve.host_metrics_file is None
+
+
+def test_load_settings_reads_optional_pve_host_metrics_path(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("pve:\n  host_metrics_file: /mnt/pve-host/metrics.json\n", encoding="utf-8")
+
+    settings = load_settings(path)
+
+    assert settings.pve.host_metrics_file == "/mnt/pve-host/metrics.json"
 
 
 def test_load_settings_rejects_bad_port(tmp_path: Path) -> None:
